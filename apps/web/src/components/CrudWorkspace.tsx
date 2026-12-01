@@ -15,8 +15,18 @@ import {
   isProcurementLineFulfilled,
   procurementLineRowClass,
 } from "../workspace/procurementLineStatus";
-import { columnFilterMatches, filterCell, TABS_WITH_COMPLETED } from "../lib/workspaceTableUtils";
+import {
+  columnFilterMatches,
+  dateRangeMatches,
+  filterCell,
+  formatDateRangeFilterLabel,
+  isDateColumnHeader,
+  isDateRangeFilterActive,
+  TABS_WITH_COMPLETED,
+  type DateRangeFilter,
+} from "../lib/workspaceTableUtils";
 import { WorkspaceCsvToolbar } from "./WorkspaceCsvToolbar";
+import { ColumnDateRangeFilter } from "./ColumnDateRangeFilter";
 import { ColumnFilterInput } from "./ColumnFilterInput";
 import { buildCsvImportHandler } from "../lib/workspaceCsvImport";
 import { EntitySelect, EnumSelect, QuickCreateSelect } from "./QuickCreateSelect";
@@ -2663,6 +2673,9 @@ function FilterSortTable({
   const [q, setQ] = useState("");
   const [colFilters, setColFilters] = useState<Record<number, string[]>>({});
   const [colFilterInput, setColFilterInput] = useState<Record<number, string>>({});
+  const [dateRangeFilters, setDateRangeFilters] = useState<
+    Record<number, DateRangeFilter>
+  >({});
   const [sortCol, setSortCol] = useState(0);
   const [desc, setDesc] = useState(false);
   const [pageSize, setPageSize] = useState<string>("100");
@@ -2681,6 +2694,11 @@ function FilterSortTable({
         const anyMatch = activeValues.some((fv) => columnFilterMatches(cell, fv));
         if (!anyMatch) return false;
       }
+      for (const [colKey, range] of Object.entries(dateRangeFilters)) {
+        if (!isDateRangeFilterActive(range)) continue;
+        const col = Number(colKey);
+        if (!dateRangeMatches(r.sort[col], range)) return false;
+      }
       return true;
     });
     return [...hit].sort((a, b) => {
@@ -2692,7 +2710,7 @@ function FilterSortTable({
           : String(av ?? "").localeCompare(String(bv ?? ""));
       return desc ? -cmp : cmp;
     });
-  }, [rows, q, colFilters, sortCol, desc]);
+  }, [rows, q, colFilters, dateRangeFilters, sortCol, desc]);
 
   useEffect(() => {
     onFilteredRowsChange?.(filtered);
@@ -2706,7 +2724,7 @@ function FilterSortTable({
 
   useEffect(() => {
     setPage(1);
-  }, [q, colFilters, pageSize]);
+  }, [q, colFilters, dateRangeFilters, pageSize]);
 
   useEffect(() => {
     setPage((p) => Math.min(Math.max(1, p), totalPages));
@@ -2792,7 +2810,8 @@ function FilterSortTable({
         </label>
         {extraToolbar}
       </div>
-      {Object.keys(colFilters).length > 0 && (
+      {(Object.keys(colFilters).length > 0 ||
+        Object.values(dateRangeFilters).some(isDateRangeFilterActive)) && (
         <div className="flex flex-wrap items-center gap-2">
           {Object.entries(colFilters).flatMap(([colKey, values]) => {
             const idx = Number(colKey);
@@ -2829,12 +2848,43 @@ function FilterSortTable({
               </span>
               ));
           })}
+          {Object.entries(dateRangeFilters).flatMap(([colKey, range]) => {
+            if (!isDateRangeFilterActive(range)) return [];
+            const idx = Number(colKey);
+            const label = dataHeaders[idx] ?? `Column ${idx + 1}`;
+            const rangeLabel = formatDateRangeFilterLabel(range);
+            return [
+              <span
+                key={`date-${colKey}:${rangeLabel}`}
+                className="inline-flex items-center gap-1 rounded-full border border-tesla-border bg-tesla-muted px-2.5 py-0.5 text-xs text-tesla-text"
+              >
+                <span>
+                  {label}: <span className="font-medium">{rangeLabel}</span>
+                </span>
+                <button
+                  type="button"
+                  className="ml-0.5 rounded px-1 leading-none text-tesla-text-secondary hover:bg-white hover:text-tesla-text"
+                  aria-label={`Clear ${label} date range filter`}
+                  onClick={() =>
+                    setDateRangeFilters((prev) => {
+                      const next = { ...prev };
+                      delete next[idx];
+                      return next;
+                    })
+                  }
+                >
+                  ×
+                </button>
+              </span>,
+            ];
+          })}
           <button
             type="button"
             className="text-xs text-tesla-text-secondary underline hover:text-tesla-text"
             onClick={() => {
               setColFilters({});
               setColFilterInput({});
+              setDateRangeFilters({});
             }}
           >
             Clear all filters
@@ -2853,32 +2903,49 @@ function FilterSortTable({
               <p className="mb-0.5 text-[11px] font-medium uppercase tracking-wide text-slate-500">
                 {h}
               </p>
-              <ColumnFilterInput
-                columnIndex={idx}
-                columnLabel={h}
-                rows={rows}
-                value={colFilterInput[idx] ?? ""}
-                selectedValues={colFilters[idx] ?? []}
-                onChangeValue={(v) =>
-                  setColFilterInput((prev) => ({ ...prev, [idx]: v }))
-                }
-                onAddValue={(v) => {
-                  const trimmed = v.trim();
-                  if (!trimmed) return;
-                  setColFilters((prev) => {
-                    const current = prev[idx] ?? [];
-                    if (
-                      current.some(
-                        (x) => x.trim().toLowerCase() === trimmed.toLowerCase(),
-                      )
-                    ) {
-                      return prev;
-                    }
-                    return { ...prev, [idx]: [...current, trimmed] };
-                  });
-                  setColFilterInput((prev) => ({ ...prev, [idx]: "" }));
-                }}
-              />
+              {isDateColumnHeader(h) ? (
+                <ColumnDateRangeFilter
+                  columnLabel={h}
+                  value={dateRangeFilters[idx] ?? { from: "", to: "" }}
+                  onChange={(next) =>
+                    setDateRangeFilters((prev) => {
+                      if (!isDateRangeFilterActive(next)) {
+                        const cleared = { ...prev };
+                        delete cleared[idx];
+                        return cleared;
+                      }
+                      return { ...prev, [idx]: next };
+                    })
+                  }
+                />
+              ) : (
+                <ColumnFilterInput
+                  columnIndex={idx}
+                  columnLabel={h}
+                  rows={rows}
+                  value={colFilterInput[idx] ?? ""}
+                  selectedValues={colFilters[idx] ?? []}
+                  onChangeValue={(v) =>
+                    setColFilterInput((prev) => ({ ...prev, [idx]: v }))
+                  }
+                  onAddValue={(v) => {
+                    const trimmed = v.trim();
+                    if (!trimmed) return;
+                    setColFilters((prev) => {
+                      const current = prev[idx] ?? [];
+                      if (
+                        current.some(
+                          (x) => x.trim().toLowerCase() === trimmed.toLowerCase(),
+                        )
+                      ) {
+                        return prev;
+                      }
+                      return { ...prev, [idx]: [...current, trimmed] };
+                    });
+                    setColFilterInput((prev) => ({ ...prev, [idx]: "" }));
+                  }}
+                />
+              )}
             </div>
           ))}
         </div>

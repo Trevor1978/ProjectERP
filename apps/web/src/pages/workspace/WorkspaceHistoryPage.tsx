@@ -36,8 +36,19 @@ function WorkspaceHistoryPageInner() {
   const queryParams = new URLSearchParams();
   if (entityType) queryParams.set("entityType", entityType);
   if (action) queryParams.set("action", action);
-  if (startDate) queryParams.set("startDate", new Date(startDate).toISOString());
-  if (endDate) queryParams.set("endDate", new Date(endDate).toISOString());
+  // Date-only filters: start at local midnight, end at end of selected local day.
+  if (startDate) {
+    const start = new Date(`${startDate}T00:00:00`);
+    if (!Number.isNaN(start.getTime())) {
+      queryParams.set("startDate", start.toISOString());
+    }
+  }
+  if (endDate) {
+    const end = new Date(`${endDate}T23:59:59.999`);
+    if (!Number.isNaN(end.getTime())) {
+      queryParams.set("endDate", end.toISOString());
+    }
+  }
   queryParams.set("limit", String(limit));
   queryParams.set("offset", String(page * limit));
 
