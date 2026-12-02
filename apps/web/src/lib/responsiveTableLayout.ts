@@ -2,13 +2,13 @@
 export const TABLET_HIDDEN_COLUMN_INDICES: Record<string, number[]> = {
   customers: [],
   suppliers: [2],
-  projects: [4, 5],
-  milestones: [2, 3, 4],
-  tasks: [3, 4, 5, 6],
-  todos: [3, 7, 8],
-  timeEntries: [3, 4, 6],
-  procurement: [4],
-  procurementLines: [2, 5, 6, 7, 8],
+  projects: [3, 4],
+  milestones: [3, 4, 5],
+  tasks: [4, 5, 6, 7],
+  todos: [4, 8, 9],
+  timeEntries: [4, 5, 7],
+  procurement: [5],
+  procurementLines: [3, 6, 7, 8, 9],
 };
 
 export function isColumnHiddenOnTablet(layoutKey: string | undefined, columnIndex: number): boolean {
@@ -21,12 +21,12 @@ export const MOBILE_PRIMARY_COLUMN: Record<string, number> = {
   customers: 0,
   suppliers: 0,
   projects: 0,
-  milestones: 1,
-  tasks: 2,
-  todos: 2,
-  timeEntries: 0,
-  procurement: 1,
-  procurementLines: 4,
+  milestones: 2,
+  tasks: 3,
+  todos: 3,
+  timeEntries: 1,
+  procurement: 2,
+  procurementLines: 5,
 };
 
 export function primaryColumnIndex(layoutKey: string | undefined): number {

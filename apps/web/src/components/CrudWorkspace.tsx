@@ -506,7 +506,20 @@ export function CrudWorkspace({
   const orgUsers = orgUsersData?.users ?? [];
 
   const projectName = useMemo(() => new Map(projects.map((p) => [p.id, p.name] as const)), [projects]);
+  const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p] as const)), [projects]);
   const clientName = useMemo(() => new Map(clients.map((c) => [c.id, c.name] as const)), [clients]);
+  const clientForProject = useCallback(
+    (projectId: string | null | undefined) => {
+      if (!projectId) return { id: "", name: "" };
+      const project = projectById.get(projectId);
+      if (!project) return { id: "", name: "" };
+      return {
+        id: project.clientId,
+        name: clientName.get(project.clientId) ?? "",
+      };
+    },
+    [projectById, clientName],
+  );
   const supplierName = useMemo(() => new Map(suppliers.map((s) => [s.id, s.name] as const)), [suppliers]);
   const milestoneName = useMemo(() => new Map(milestones.map((m) => [m.id, m.name] as const)), [milestones]);
   const taskName = useMemo(() => new Map(tasks.map((t) => [t.id, t.title] as const)), [tasks]);
@@ -865,14 +878,24 @@ export function CrudWorkspace({
         ],
         search: `${p.name} ${p.code ?? ""} ${clientName.get(p.clientId) ?? ""} ${p.status}`,
         sort: [p.name, clientName.get(p.clientId) ?? "", p.status, p.startAt ?? "", p.endAt ?? ""],
+        filterValues: [
+          filterCell(p.name, p.id),
+          filterCell(clientName.get(p.clientId), p.clientId),
+          filterCell(p.status),
+          filterCell(p.startAt),
+          filterCell(p.endAt),
+        ],
       })),
     },
     milestones: {
-      dataHeaders: ["Project", "Name", "Start", "End", "Order"],
-      rows: milestones.map((m) => ({
+      dataHeaders: ["Customer", "Project", "Name", "Start", "End", "Order"],
+      rows: milestones.map((m) => {
+        const client = clientForProject(m.projectId);
+        return {
         key: m.id,
         action: rowActions("milestones", m.id, m.name, undefined, { openHref: `/workspace/milestones/${m.id}` }),
         cells: [
+          <span key="cl">{client.name || "—"}</span>,
           <span key="p">{projectName.get(m.projectId) ?? m.projectId}</span>,
           <InlineText
             key="n"
@@ -915,16 +938,35 @@ export function CrudWorkspace({
             }
           />,
         ],
-        search: `${projectName.get(m.projectId) ?? ""} ${m.name}`,
-        sort: [projectName.get(m.projectId) ?? "", m.name, m.startAt ?? "", m.endAt ?? "", m.orderIndex],
-      })),
+        search: `${client.name} ${projectName.get(m.projectId) ?? ""} ${m.name}`,
+        sort: [
+          client.name,
+          projectName.get(m.projectId) ?? "",
+          m.name,
+          m.startAt ?? "",
+          m.endAt ?? "",
+          m.orderIndex,
+        ],
+        filterValues: [
+          filterCell(client.name, client.id),
+          filterCell(projectName.get(m.projectId), m.projectId),
+          filterCell(m.name),
+          filterCell(m.startAt),
+          filterCell(m.endAt),
+          filterCell(m.orderIndex),
+        ],
+      };
+      }),
     },
     tasks: {
-      dataHeaders: ["Project", "Milestone", "Title", "Start", "Est days", "End", "%"],
-      rows: tasks.map((t) => ({
+      dataHeaders: ["Customer", "Project", "Milestone", "Title", "Start", "Est days", "End", "%"],
+      rows: tasks.map((t) => {
+        const client = clientForProject(t.projectId);
+        return {
         key: t.id,
         action: rowActions("tasks", t.id, t.title, undefined, { openHref: `/workspace/tasks/${t.id}` }),
         cells: [
+          <span key="cl">{client.name || "—"}</span>,
           <span key="p">{projectName.get(t.projectId) ?? t.projectId}</span>,
           <EntitySelect
             key="m"
@@ -988,8 +1030,9 @@ export function CrudWorkspace({
             }
           />,
         ],
-        search: `${projectName.get(t.projectId) ?? ""} ${milestoneName.get(t.milestoneId) ?? ""} ${t.title} ${t.startAt ?? ""} ${t.estDays ?? ""}`,
+        search: `${client.name} ${projectName.get(t.projectId) ?? ""} ${milestoneName.get(t.milestoneId) ?? ""} ${t.title} ${t.startAt ?? ""} ${t.estDays ?? ""}`,
         sort: [
+          client.name,
           projectName.get(t.projectId) ?? "",
           milestoneName.get(t.milestoneId) ?? "",
           t.title,
@@ -998,18 +1041,31 @@ export function CrudWorkspace({
           formatTaskEndIso(t.startAt, t.estDays) ?? "",
           t.percentComplete,
         ],
-      })),
+        filterValues: [
+          filterCell(client.name, client.id),
+          filterCell(projectName.get(t.projectId), t.projectId),
+          filterCell(milestoneName.get(t.milestoneId), t.milestoneId),
+          filterCell(t.title),
+          filterCell(t.startAt),
+          filterCell(t.estDays),
+          filterCell(formatTaskEndIso(t.startAt, t.estDays)),
+          filterCell(t.percentComplete),
+        ],
+      };
+      }),
     },
     todos: {
-      dataHeaders: ["Project", "Task", "Title", "Description", "Status", "Due", "Priority", "Order", "Assignee"],
+      dataHeaders: ["Customer", "Project", "Task", "Title", "Description", "Status", "Due", "Priority", "Order", "Assignee"],
       rows: todos.map((td) => {
         const task = tasks.find((t) => t.id === td.taskId);
         const projectId = task?.projectId ?? "";
         const projectLabel = projectName.get(projectId) ?? "";
+        const client = clientForProject(projectId);
         return {
         key: td.id,
         action: rowActions("todos", td.id, td.title, undefined, { openHref: `/workspace/todos/${td.id}` }),
         cells: [
+          <span key="cl">{client.name || "—"}</span>,
           <span key="pj">{projectLabel || "—"}</span>,
           <span key="tk">{taskName.get(td.taskId) ?? td.taskId}</span>,
           <InlineText
@@ -1086,8 +1142,9 @@ export function CrudWorkspace({
             }
           />,
         ],
-        search: `${projectLabel} ${taskName.get(td.taskId) ?? ""} ${td.title} ${td.description ?? ""} ${td.status} ${td.priority}`,
+        search: `${client.name} ${projectLabel} ${taskName.get(td.taskId) ?? ""} ${td.title} ${td.description ?? ""} ${td.status} ${td.priority}`,
         sort: [
+          client.name,
           projectLabel,
           taskName.get(td.taskId) ?? "",
           td.title,
@@ -1099,6 +1156,7 @@ export function CrudWorkspace({
           userName.get(td.assigneeId ?? "") ?? "",
         ],
         filterValues: [
+          filterCell(client.name, client.id),
           filterCell(projectLabel, projectId),
           filterCell(taskName.get(td.taskId), td.taskId),
           filterCell(td.title),
@@ -1113,30 +1171,36 @@ export function CrudWorkspace({
       }),
     },
     timeEntries: {
-      dataHeaders: ["Task", "Todo", "Minutes", "Start", "End", "User", "Note"],
-      rows: timeEntries.map((te) => ({
+      dataHeaders: ["Customer", "Task", "Todo", "Minutes", "Start", "End", "User", "Note"],
+      rows: timeEntries.map((te) => {
+        const task = tasks.find((t) => t.id === te.taskId);
+        const client = clientForProject(task?.projectId);
+        const todoTitle = te.todoId
+          ? todos.find((x) => x.id === te.todoId)?.title ?? te.todoId
+          : "";
+        const minutesValue = (() => {
+          if (te.durationMinutes !== null) return te.durationMinutes;
+          if (te.startedAt && te.endedAt) {
+            const start = new Date(te.startedAt).getTime();
+            const end = new Date(te.endedAt).getTime();
+            if (!isNaN(start) && !isNaN(end) && end > start) {
+              return Math.round((end - start) / 60000);
+            }
+          }
+          return null;
+        })();
+        return {
         key: te.id,
         action: rowActions("timeEntries", te.id, te.note?.trim() || "Time entry", te.userId, {
           openHref: `/workspace/time-entries/${te.id}`,
         }),
         cells: [
+          <span key="cl">{client.name || "—"}</span>,
           <span key="tk">{taskName.get(te.taskId) ?? te.taskId}</span>,
-          <span key="td">
-            {te.todoId ? todos.find((x) => x.id === te.todoId)?.title ?? te.todoId : "—"}
-          </span>,
+          <span key="td">{todoTitle || "—"}</span>,
           <InlineNumberNullable
             key="min"
-            value={(() => {
-              if (te.durationMinutes !== null) return te.durationMinutes;
-              if (te.startedAt && te.endedAt) {
-                const start = new Date(te.startedAt).getTime();
-                const end = new Date(te.endedAt).getTime();
-                if (!isNaN(start) && !isNaN(end) && end > start) {
-                  return Math.round((end - start) / 60000);
-                }
-              }
-              return null;
-            })()}
+            value={minutesValue}
             int
             onSave={(v) =>
               api("/api/time-entries/" + te.id, {
@@ -1177,31 +1241,53 @@ export function CrudWorkspace({
             }
           />,
         ],
-        search: `${taskName.get(te.taskId) ?? ""} ${te.note ?? ""} ${userName.get(te.userId) ?? ""}`,
+        search: `${client.name} ${taskName.get(te.taskId) ?? ""} ${todoTitle} ${te.note ?? ""} ${userName.get(te.userId) ?? ""}`,
         sort: [
+          client.name,
           taskName.get(te.taskId) ?? "",
-          te.durationMinutes ?? 0,
+          todoTitle,
+          minutesValue ?? 0,
           te.startedAt ?? "",
           te.endedAt ?? "",
           userName.get(te.userId) ?? "",
           te.note ?? "",
         ],
-      })),
+        filterValues: [
+          filterCell(client.name, client.id),
+          filterCell(taskName.get(te.taskId), te.taskId),
+          filterCell(todoTitle, te.todoId),
+          filterCell(minutesValue),
+          filterCell(te.startedAt),
+          filterCell(te.endedAt),
+          filterCell(userName.get(te.userId), te.userId),
+          filterCell(te.note),
+        ],
+      };
+      }),
     },
     procurement: {
-      dataHeaders: ["Supplier", "Title", "Status", "Need by", "SAP PO"],
+      dataHeaders: ["Customer", "Supplier", "Title", "Status", "Need by", "SAP PO"],
       rows: procurement.map((p) => {
+        const linkedLines = procLines.filter((l) => l.procurementId === p.id);
         const linkedProjects = Array.from(
           new Set(
-            procLines
-              .filter((l) => l.procurementId === p.id)
-              .map((l) => projectName.get(l.projectId) ?? l.projectId),
+            linkedLines.map((l) => projectName.get(l.projectId) ?? l.projectId),
           ),
         );
+        const linkedClients = Array.from(
+          new Map(
+            linkedLines.map((l) => {
+              const client = clientForProject(l.projectId);
+              return [client.id || client.name, client] as const;
+            }),
+          ).values(),
+        ).filter((c) => c.name || c.id);
+        const customerLabel = linkedClients.map((c) => c.name).filter(Boolean).join(", ");
         return {
           key: p.id,
           action: rowActions("procurement", p.id, p.title, undefined, { openHref: `/workspace/purchasing/${p.id}` }),
           cells: [
+            <span key="cl">{customerLabel || "—"}</span>,
             <EntitySelect
               key="sup"
               entity="supplier"
@@ -1257,19 +1343,32 @@ export function CrudWorkspace({
               }
             />,
           ],
-          search: `${linkedProjects.join(" ")} ${supplierName.get(p.supplierId ?? "") ?? ""} ${p.title} ${p.status}`,
+          search: `${customerLabel} ${linkedProjects.join(" ")} ${supplierName.get(p.supplierId ?? "") ?? ""} ${p.title} ${p.status}`,
           sort: [
+            customerLabel,
             supplierName.get(p.supplierId ?? "") ?? "",
             p.title,
             p.status,
             p.needBy ?? "",
             p.sapPoNumber ?? "",
           ],
+          filterValues: [
+            filterCell(
+              ...linkedClients.flatMap((c) => [c.name, c.id]),
+              customerLabel || undefined,
+            ),
+            filterCell(supplierName.get(p.supplierId ?? ""), p.supplierId),
+            filterCell(p.title),
+            filterCell(p.status),
+            filterCell(p.needBy),
+            filterCell(p.sapPoNumber),
+          ],
         };
       }),
     },
     procurementLines: {
       dataHeaders: [
+        "Customer",
         "Project",
         "Purchasing",
         "Supplier",
@@ -1285,6 +1384,7 @@ export function CrudWorkspace({
         const proc = procById.get(l.procurementId);
         const supplierId = proc?.supplierId ?? "";
         const supplierLabel = supplierName.get(supplierId) ?? "";
+        const client = clientForProject(l.projectId);
         const titleText =
           l.description.trim() ||
           l.partNumber?.trim() ||
@@ -1313,6 +1413,7 @@ export function CrudWorkspace({
           openHref: `/workspace/purchasing-lines/${l.id}`,
         }),
         cells: [
+          <span key="cl">{client.name || "—"}</span>,
           <EntitySelect
             key="proj"
             entity="project"
@@ -1403,8 +1504,9 @@ export function CrudWorkspace({
             }
           />,
         ],
-        search: `${projectName.get(l.projectId) ?? ""} ${procName.get(l.procurementId) ?? ""} ${supplierLabel} ${l.partNumber ?? ""} ${l.description} ${l.quantity} ${l.orderedQty ?? ""} ${l.receivedQty}`,
+        search: `${client.name} ${projectName.get(l.projectId) ?? ""} ${procName.get(l.procurementId) ?? ""} ${supplierLabel} ${l.partNumber ?? ""} ${l.description} ${l.quantity} ${l.orderedQty ?? ""} ${l.receivedQty}`,
         sort: [
+          client.name,
           projectName.get(l.projectId) ?? "",
           procName.get(l.procurementId) ?? "",
           supplierLabel,
@@ -1417,6 +1519,7 @@ export function CrudWorkspace({
           l.receivedQty,
         ],
         filterValues: [
+          filterCell(client.name, client.id),
           filterCell(projectName.get(l.projectId), l.projectId),
           filterCell(procName.get(l.procurementId), l.procurementId),
           filterCell(supplierLabel, supplierId || undefined),
@@ -2943,6 +3046,18 @@ function FilterSortTable({
                       return { ...prev, [idx]: [...current, trimmed] };
                     });
                     setColFilterInput((prev) => ({ ...prev, [idx]: "" }));
+                  }}
+                  onRemoveValue={(v) => {
+                    const trimmed = v.trim().toLowerCase();
+                    setColFilters((prev) => {
+                      const next = { ...prev };
+                      const remaining = (next[idx] ?? []).filter(
+                        (x) => x.trim().toLowerCase() !== trimmed,
+                      );
+                      if (remaining.length === 0) delete next[idx];
+                      else next[idx] = remaining;
+                      return next;
+                    });
                   }}
                 />
               )}
