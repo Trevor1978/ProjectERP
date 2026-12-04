@@ -43,6 +43,8 @@ import {
   todoPatch,
   projectMemberAdd,
   taskDependencyCreate,
+  documentLinkCreate,
+  documentLinkPatch,
 } from "@project-erp/validators";
 import { requireAuth, type AuthUser } from "../lib/session.js";
 import { enforceServiceWorkScopes } from "../lib/serviceTokenMiddleware.js";
@@ -1521,6 +1523,105 @@ app.delete("/todos/:id", async (c) => {
   if (!ok) {
     return c.json({ error: "Not found" }, 404);
   }
+  return c.json({ ok: true });
+});
+
+/* --- Document links (moved from extra.ts for service token access) --- */
+app.get("/projects/:projectId/documents", async (c) => {
+  const a = c.get("auth") as AuthUser;
+  const id = c.req.param("projectId");
+  const pr = await requireProject(a, id);
+  if ("error" in pr) {
+    return c.json({ error: pr.error }, pr.status);
+  }
+  const rows = await db
+    .select()
+    .from(documentLink)
+    .where(eq(documentLink.projectId, id));
+  return c.json({ documents: rows });
+});
+
+app.post("/documents", async (c) => {
+  const a = c.get("auth") as AuthUser;
+  const p = documentLinkCreate.safeParse(await c.req.json());
+  if (!p.success) {
+    return c.json({ error: p.error.flatten() }, 400);
+  }
+  const pr = await requireProject(a, p.data.projectId);
+  if ("error" in pr) {
+    return c.json({ error: pr.error }, pr.status);
+  }
+  const [row] = await db
+    .insert(documentLink)
+    .values({
+      projectId: p.data.projectId,
+      kind: p.data.kind,
+      label: p.data.label,
+      url: p.data.url,
+      createdById: a.id,
+    })
+    .returning();
+  await writeAudit(a, "document.create", "document_link", row.id, {
+    projectId: { after: row.projectId },
+    label: { after: row.label },
+  }, row.label);
+  return c.json({ document: row });
+});
+
+app.patch("/documents/:id", async (c) => {
+  const a = c.get("auth") as AuthUser;
+  const id = c.req.param("id");
+  const p = documentLinkPatch.safeParse(await c.req.json());
+  if (!p.success) {
+    return c.json({ error: p.error.flatten() }, 400);
+  }
+  const cur = await db
+    .select()
+    .from(documentLink)
+    .where(eq(documentLink.id, id));
+  if (cur.length === 0) {
+    return c.json({ error: "Not found" }, 404);
+  }
+  const pr = await requireProject(a, cur[0]!.projectId);
+  if ("error" in pr) {
+    return c.json({ error: pr.error }, pr.status);
+  }
+  if (p.data.version !== undefined && p.data.version !== cur[0]!.version) {
+    return c.json({ error: "Version conflict" }, 409);
+  }
+  const [row] = await db
+    .update(documentLink)
+    .set({
+      kind: p.data.kind ?? cur[0]!.kind,
+      label: p.data.label ?? cur[0]!.label,
+      url: p.data.url ?? cur[0]!.url,
+      version: (cur[0]!.version ?? 0) + 1,
+      updatedAt: new Date(),
+    })
+    .where(eq(documentLink.id, id))
+    .returning();
+  await writeAudit(a, "document.update", "document_link", id, p.data, row.label);
+  return c.json({ document: row });
+});
+
+app.delete("/documents/:id", async (c) => {
+  const a = c.get("auth") as AuthUser;
+  const id = c.req.param("id");
+  const cur = await db
+    .select()
+    .from(documentLink)
+    .where(eq(documentLink.id, id));
+  if (cur.length === 0) {
+    return c.json({ error: "Not found" }, 404);
+  }
+  const pr = await requireProject(a, cur[0]!.projectId);
+  if ("error" in pr) {
+    return c.json({ error: pr.error }, pr.status);
+  }
+  await db.delete(documentLink).where(eq(documentLink.id, id));
+  await writeAudit(a, "document.delete", "document_link", id, {
+    projectId: cur[0]!.projectId,
+  }, cur[0]!.label || "Document");
   return c.json({ ok: true });
 });
 
