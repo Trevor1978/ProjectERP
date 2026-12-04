@@ -32,6 +32,7 @@ import { ProjectNotePage } from "./pages/ProjectNotePage";
 import { NotesHomePage } from "./pages/NotesHomePage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { WaitingPage } from "./pages/WaitingPage";
+import { DashboardPage } from "./pages/DashboardPage";
 import { QuickCreateProvider } from "./components/QuickCreateProvider";
 import { House, Menu, X } from "lucide-react";
 
@@ -262,6 +263,16 @@ export default function App() {
       />
       <Route
         path="/"
+        element={
+          <Layout>
+            <AuthGate>
+              <DashboardPage />
+            </AuthGate>
+          </Layout>
+        }
+      />
+      <Route
+        path="/launcher"
         element={
           <Layout>
             <AuthGate>

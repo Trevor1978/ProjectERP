@@ -43,6 +43,7 @@ export function serviceTokenAllowsWorkRoute(
   }
 
   const readPatterns: RegExp[] = [
+    /^\/api\/dashboard$/,
     /^\/api\/projects$/,
     /^\/api\/projects\/[^/]+$/,
     /^\/api\/projects\/[^/]+\/schedule$/,
@@ -135,6 +136,9 @@ export function inferAccessLogEntity(path: string): {
   }
   if (p === "/api/waiting-on" || p.startsWith("/api/waiting-on?")) {
     return { entityType: "todo", entityId: null };
+  }
+  if (p === "/api/dashboard") {
+    return { entityType: "dashboard", entityId: null };
   }
   return { entityType: null, entityId: null };
 }
