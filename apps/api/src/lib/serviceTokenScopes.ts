@@ -47,9 +47,11 @@ export function serviceTokenAllowsWorkRoute(
     /^\/api\/projects\/[^/]+$/,
     /^\/api\/projects\/[^/]+\/schedule$/,
     /^\/api\/projects\/[^/]+\/members$/,
+    /^\/api\/projects\/[^/]+\/documents$/,
     /^\/api\/milestones$/,
     /^\/api\/tasks$/,
     /^\/api\/todos$/,
+    /^\/api\/waiting-on$/,
     /^\/api\/projects\/[^/]+\/delete-preview$/,
     /^\/api\/milestones\/[^/]+\/delete-preview$/,
     /^\/api\/tasks\/[^/]+\/delete-preview$/,
@@ -63,6 +65,8 @@ export function serviceTokenAllowsWorkRoute(
     /^\/api\/projects\/[^/]+$/,
     /^\/api\/projects\/[^/]+\/members$/,
     /^\/api\/projects\/[^/]+\/members\/[^/]+$/,
+    /^\/api\/documents$/,
+    /^\/api\/documents\/[^/]+$/,
     /^\/api\/milestones$/,
     /^\/api\/milestones\/[^/]+$/,
     /^\/api\/tasks$/,
@@ -104,6 +108,7 @@ export function inferAccessLogEntity(path: string): {
     { re: /^\/api\/milestones\/([^/]+)/, type: "milestone", idGroup: 1 },
     { re: /^\/api\/tasks\/([^/]+)/, type: "task", idGroup: 1 },
     { re: /^\/api\/todos\/([^/]+)/, type: "todo", idGroup: 1 },
+    { re: /^\/api\/documents\/([^/]+)/, type: "document", idGroup: 1 },
     { re: /^\/api\/task-dependencies\/([^/]+)/, type: "task_dependency", idGroup: 1 },
     { re: /^\/api\/assets\/([^/]+)\/outstanding-work/, type: "asset", idGroup: 1 },
   ];
@@ -123,6 +128,12 @@ export function inferAccessLogEntity(path: string): {
     return { entityType: "task", entityId: null };
   }
   if (p === "/api/todos" || p.startsWith("/api/todos?")) {
+    return { entityType: "todo", entityId: null };
+  }
+  if (p === "/api/documents" || p.startsWith("/api/documents?")) {
+    return { entityType: "document", entityId: null };
+  }
+  if (p === "/api/waiting-on" || p.startsWith("/api/waiting-on?")) {
     return { entityType: "todo", entityId: null };
   }
   return { entityType: null, entityId: null };

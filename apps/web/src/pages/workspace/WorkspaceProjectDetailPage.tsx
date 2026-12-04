@@ -15,6 +15,9 @@ type Project = {
   code: string | null;
   clientId: string;
   status: "draft" | "active" | "on_hold" | "closed";
+  kind: "project" | "proposal";
+  ownerBot: string | null;
+  supportBots: string | null;
   startAt: string | null;
   endAt: string | null;
   version: number;
@@ -53,6 +56,9 @@ export function WorkspaceProjectDetailPage() {
   const [code, setCode] = useState("");
   const [clientId, setClientId] = useState("");
   const [status, setStatus] = useState<Project["status"]>("draft");
+  const [kind, setKind] = useState<Project["kind"]>("project");
+  const [ownerBot, setOwnerBot] = useState("");
+  const [supportBots, setSupportBots] = useState("");
   const [startAt, setStartAt] = useState("");
   const [endAt, setEndAt] = useState("");
   const [saving, setSaving] = useState(false);
@@ -72,6 +78,9 @@ export function WorkspaceProjectDetailPage() {
     setCode(project.code ?? "");
     setClientId(project.clientId);
     setStatus(project.status);
+    setKind(project.kind ?? "project");
+    setOwnerBot(project.ownerBot ?? "");
+    setSupportBots(project.supportBots ?? "");
     setStartAt(isoToLocal(project.startAt));
     setEndAt(isoToLocal(project.endAt));
   }, [project]);
@@ -136,6 +145,21 @@ export function WorkspaceProjectDetailPage() {
             ))}
           </select>
         </div>
+        <div>
+          <label className="block text-sm font-medium text-slate-700">Type</label>
+          <select className="mt-1 w-full min-w-0 rounded border px-2 py-1.5" value={kind} onChange={(e) => setKind(e.target.value as Project["kind"])}>
+            <option value="project">Project</option>
+            <option value="proposal">Proposal</option>
+          </select>
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-slate-700">Owner Bot</label>
+          <input className="mt-1 w-full min-w-0 rounded border px-2 py-1.5" placeholder="e.g. Technical Document Writer" value={ownerBot} onChange={(e) => setOwnerBot(e.target.value)} />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-slate-700">Support Bots (comma-separated)</label>
+          <input className="mt-1 w-full min-w-0 rounded border px-2 py-1.5" placeholder="e.g. Bot1, Bot2" value={supportBots} onChange={(e) => setSupportBots(e.target.value)} />
+        </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="min-w-0">
             <label className="block text-sm font-medium text-slate-700">Start</label>
@@ -160,6 +184,9 @@ export function WorkspaceProjectDetailPage() {
                 code: code.trim() || null,
                 clientId,
                 status,
+                kind,
+                ownerBot: ownerBot.trim() || null,
+                supportBots: supportBots.trim() || null,
                 startAt: localToIso(startAt),
                 endAt: localToIso(endAt),
                 version: project.version,

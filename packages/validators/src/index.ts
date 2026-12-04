@@ -50,12 +50,17 @@ export const supplierPatch = supplierCreate
 
 export const projectCreate = z.object({
   organizationId: id,
-  clientId: id,
+  clientId: id.optional(),
   name: z.string().min(1).max(255),
   code: z.string().max(64).optional(),
   status: z
     .enum(["draft", "active", "on_hold", "closed"])
     .default("active"),
+  kind: z
+    .enum(["project", "proposal"])
+    .default("project"),
+  ownerBot: z.string().max(255).optional().nullable(),
+  supportBots: z.string().max(1000).optional().nullable(),
   startAt: z.coerce.date().optional().nullable(),
   endAt: z.coerce.date().optional().nullable(),
 });
@@ -68,6 +73,11 @@ export const projectPatch = z
     status: z
       .enum(["draft", "active", "on_hold", "closed"])
       .optional(),
+    kind: z
+      .enum(["project", "proposal"])
+      .optional(),
+    ownerBot: z.string().max(255).optional().nullable(),
+    supportBots: z.string().max(1000).optional().nullable(),
     startAt: z.coerce.date().optional().nullable(),
     endAt: z.coerce.date().optional().nullable(),
     version,
@@ -133,6 +143,7 @@ export const todoCreate = z.object({
     .default("backlog"),
   dueAt: z.coerce.date().optional().nullable(),
   priority: z.enum(["low", "normal", "high", "urgent"]).default("normal"),
+  waitingOn: z.string().max(255).optional().nullable(),
   orderIndex: z.number().int().min(0).default(0),
   assigneeId: id.nullable().optional(),
   assetId: id.nullable().optional(),
@@ -149,6 +160,7 @@ export const todoPatch = z
     priority: z
       .enum(["low", "normal", "high", "urgent"])
       .optional(),
+    waitingOn: z.string().max(255).optional().nullable(),
     orderIndex: z.number().int().min(0).optional(),
     assigneeId: id.nullable().optional(),
     assetId: id.nullable().optional(),

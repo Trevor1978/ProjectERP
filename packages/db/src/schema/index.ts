@@ -167,6 +167,13 @@ export const project = pgTable("project", {
   })
     .notNull()
     .default("active"),
+  kind: text("kind", {
+    enum: ["project", "proposal"],
+  })
+    .notNull()
+    .default("project"),
+  ownerBot: text("owner_bot"),
+  supportBots: text("support_bots"),
   startAt: timestamp("start_at", { withTimezone: true }),
   endAt: timestamp("end_at", { withTimezone: true }),
   version: integer("version").notNull().default(0),
@@ -315,6 +322,7 @@ export const todo = pgTable(
     })
       .notNull()
       .default("normal"),
+    waitingOn: text("waiting_on"),
     orderIndex: integer("order_index").notNull().default(0),
     assigneeId: text("assignee_id").references(() => user.id, {
       onDelete: "set null",

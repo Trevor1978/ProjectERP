@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   db,
   user as userTable,
@@ -233,6 +233,47 @@ app.get("/assets/:assetId/outstanding-work", async (c) => {
   return c.json(work);
 });
 
+app.get("/waiting-on", async (c) => {
+  const a = c.get("auth") as AuthUser;
+  const who = c.req.query("who");
+  if (!who) {
+    return c.json({ error: "Missing 'who' query parameter" }, 400);
+  }
+  
+  const pids = await visibleProjectIds(a);
+  if (pids.length === 0) {
+    return c.json({ todos: [] });
+  }
+  
+  // Find all open todos waiting on this person (case-insensitive)
+  const rows = await db
+    .select({
+      todoId: todo.id,
+      todoTitle: todo.title,
+      todoDueAt: todo.dueAt,
+      todoPriority: todo.priority,
+      todoStatus: todo.status,
+      todoWaitingOn: todo.waitingOn,
+      taskId: task.id,
+      taskTitle: task.title,
+      projectId: project.id,
+      projectName: project.name,
+    })
+    .from(todo)
+    .innerJoin(task, eq(todo.taskId, task.id))
+    .innerJoin(project, eq(task.projectId, project.id))
+    .where(
+      and(
+        inArray(project.id, pids),
+        sql`lower(${todo.waitingOn}) = lower(${who})`,
+        sql`${todo.status} NOT IN ('done', 'cancelled')`,
+      ),
+    )
+    .orderBy(asc(project.name), asc(task.title), asc(todo.dueAt));
+  
+  return c.json({ todos: rows });
+});
+
 app.post("/clients", async (c) => {
   const a = c.get("auth") as AuthUser;
   const p = clientCreate.safeParse(await c.req.json());
@@ -372,12 +413,47 @@ app.post("/projects", async (c) => {
   if (p.data.organizationId !== a.organizationId) {
     return c.json({ error: "Forbidden" }, 403);
   }
+  
+  let clientId = p.data.clientId;
+  
+  // For proposals without a client, use or create the internal client
+  if (!clientId && p.data.kind === "proposal") {
+    const internal = await db
+      .select()
+      .from(client)
+      .where(
+        and(
+          eq(client.organizationId, a.organizationId),
+          eq(client.name, "Internal / Proposals"),
+        ),
+      );
+    if (internal.length === 0) {
+      // Create internal client on the fly
+      const [newInternal] = await db
+        .insert(client)
+        .values({
+          organizationId: a.organizationId,
+          name: "Internal / Proposals",
+          code: "INTERNAL",
+        })
+        .returning();
+      clientId = newInternal!.id;
+    } else {
+      clientId = internal[0]!.id;
+    }
+  }
+  
+  // For regular projects, clientId is required
+  if (!clientId) {
+    return c.json({ error: "clientId required for projects" }, 400);
+  }
+  
   const cl = await db
     .select()
     .from(client)
     .where(
       and(
-        eq(client.id, p.data.clientId),
+        eq(client.id, clientId),
         eq(client.organizationId, a.organizationId),
       ),
     );
@@ -388,10 +464,13 @@ app.post("/projects", async (c) => {
     .insert(project)
     .values({
       organizationId: a.organizationId,
-      clientId: p.data.clientId,
+      clientId,
       name: p.data.name,
       code: p.data.code,
       status: p.data.status,
+      kind: p.data.kind,
+      ownerBot: p.data.ownerBot,
+      supportBots: p.data.supportBots,
       startAt: p.data.startAt,
       endAt: p.data.endAt,
       createdById: a.id,
@@ -454,6 +533,9 @@ app.patch("/projects/:projectId", async (c) => {
       code: p.data.code === undefined ? pr.code : p.data.code,
       clientId: p.data.clientId ?? pr.clientId,
       status: p.data.status ?? pr.status,
+      kind: p.data.kind ?? pr.kind,
+      ownerBot: p.data.ownerBot === undefined ? pr.ownerBot : p.data.ownerBot,
+      supportBots: p.data.supportBots === undefined ? pr.supportBots : p.data.supportBots,
       startAt: p.data.startAt === undefined ? pr.startAt : p.data.startAt,
       endAt: p.data.endAt === undefined ? pr.endAt : p.data.endAt,
       version: (pr.version ?? 0) + 1,
@@ -993,6 +1075,7 @@ app.post("/todos", async (c) => {
       status: p.data.status,
       dueAt: p.data.dueAt,
       priority: p.data.priority,
+      waitingOn: p.data.waitingOn ?? null,
       orderIndex: p.data.orderIndex,
       assigneeId:
         p.data.assigneeId === undefined ? a.id : p.data.assigneeId,
@@ -1046,6 +1129,10 @@ app.patch("/todos/:id", async (c) => {
       status: p.data.status ?? cur[0]!.status,
       dueAt: p.data.dueAt === undefined ? cur[0]!.dueAt : p.data.dueAt,
       priority: p.data.priority ?? cur[0]!.priority,
+      waitingOn:
+        p.data.waitingOn === undefined
+          ? cur[0]!.waitingOn
+          : p.data.waitingOn,
       orderIndex: p.data.orderIndex ?? cur[0]!.orderIndex,
       assigneeId:
         p.data.assigneeId === undefined

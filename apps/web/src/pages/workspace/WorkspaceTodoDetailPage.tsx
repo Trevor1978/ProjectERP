@@ -20,6 +20,7 @@ type Todo = {
   status: "backlog" | "in_progress" | "blocked" | "testing" | "done" | "cancelled";
   dueAt: string | null;
   priority: "low" | "normal" | "high" | "urgent";
+  waitingOn: string | null;
   orderIndex: number;
   assigneeId: string | null;
   assetId: string | null;
@@ -58,6 +59,7 @@ export function WorkspaceTodoDetailPage() {
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState<Todo["status"]>("backlog");
   const [priority, setPriority] = useState<Todo["priority"]>("normal");
+  const [waitingOn, setWaitingOn] = useState("");
   const [dueAt, setDueAt] = useState("");
   const [orderIndex, setOrderIndex] = useState("0");
   const [assigneeId, setAssigneeId] = useState("");
@@ -72,6 +74,7 @@ export function WorkspaceTodoDetailPage() {
     setDescription(todo.description ?? "");
     setStatus(todo.status);
     setPriority(todo.priority);
+    setWaitingOn(todo.waitingOn ?? "");
     setDueAt(isoToLocal(todo.dueAt));
     setOrderIndex(String(todo.orderIndex));
     setAssigneeId(todo.assigneeId ?? "");
@@ -152,6 +155,15 @@ export function WorkspaceTodoDetailPage() {
           </select>
         </div>
         <div>
+          <label className="block text-sm font-medium">Waiting On</label>
+          <input 
+            className="mt-1 w-full rounded border px-2 py-1.5" 
+            placeholder="e.g. Trevor" 
+            value={waitingOn} 
+            onChange={(e) => setWaitingOn(e.target.value)} 
+          />
+        </div>
+        <div>
           <label className="block text-sm font-medium">Due</label>
           <input type="datetime-local" className="mt-1 w-full rounded border px-2 py-1.5" value={dueAt} onChange={(e) => setDueAt(e.target.value)} />
         </div>
@@ -212,6 +224,7 @@ export function WorkspaceTodoDetailPage() {
                 description: description.trim() || null,
                 status,
                 priority,
+                waitingOn: waitingOn.trim() || null,
                 dueAt: localToIso(dueAt),
                 orderIndex: Number(orderIndex) || 0,
                 assigneeId: assigneeId || null,

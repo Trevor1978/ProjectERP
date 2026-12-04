@@ -57,6 +57,9 @@ type Project = {
   code: string | null;
   clientId: string;
   status: "draft" | "active" | "on_hold" | "closed";
+  kind: "project" | "proposal";
+  ownerBot: string | null;
+  supportBots: string | null;
   startAt: string | null;
   endAt: string | null;
   version: number;
@@ -94,6 +97,7 @@ type Todo = {
   status: "backlog" | "in_progress" | "blocked" | "testing" | "done" | "cancelled";
   dueAt: string | null;
   priority: "low" | "normal" | "high" | "urgent";
+  waitingOn: string | null;
   orderIndex: number;
   assigneeId: string | null;
   version: number;
@@ -818,7 +822,7 @@ export function CrudWorkspace({
       })),
     },
     projects: {
-      dataHeaders: ["Name", "Customer", "Status", "Start", "End"],
+      dataHeaders: ["Name", "Customer", "Type", "Owner Bot", "Status", "Start", "End"],
       rows: projects.map((p) => ({
         key: p.id,
         action: rowActions("projects", p.id, p.name, undefined, { openHref: `/workspace/projects/${p.id}` }),
@@ -844,6 +848,12 @@ export function CrudWorkspace({
               }).then(refreshProjects)
             }
           />,
+          <span key="kind" className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${
+            p.kind === "proposal" ? "bg-purple-100 text-purple-800" : "bg-blue-100 text-blue-800"
+          }`}>
+            {p.kind === "proposal" ? "Proposal" : "Project"}
+          </span>,
+          <span key="bot" className="text-sm text-slate-600">{p.ownerBot || "—"}</span>,
           <EnumSelect
             key="st"
             value={p.status}
@@ -876,11 +886,13 @@ export function CrudWorkspace({
             }
           />,
         ],
-        search: `${p.name} ${p.code ?? ""} ${clientName.get(p.clientId) ?? ""} ${p.status}`,
-        sort: [p.name, clientName.get(p.clientId) ?? "", p.status, p.startAt ?? "", p.endAt ?? ""],
+        search: `${p.name} ${p.code ?? ""} ${clientName.get(p.clientId) ?? ""} ${p.kind} ${p.ownerBot ?? ""} ${p.status}`,
+        sort: [p.name, clientName.get(p.clientId) ?? "", p.kind, p.ownerBot ?? "", p.status, p.startAt ?? "", p.endAt ?? ""],
         filterValues: [
           filterCell(p.name, p.id),
           filterCell(clientName.get(p.clientId), p.clientId),
+          filterCell(p.kind),
+          filterCell(p.ownerBot),
           filterCell(p.status),
           filterCell(p.startAt),
           filterCell(p.endAt),
