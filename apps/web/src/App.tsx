@@ -31,6 +31,7 @@ import { WorkspaceHistoryPage } from "./pages/workspace/WorkspaceHistoryPage";
 import { ProjectNotePage } from "./pages/ProjectNotePage";
 import { NotesHomePage } from "./pages/NotesHomePage";
 import { ProfilePage } from "./pages/ProfilePage";
+import { WaitingPage } from "./pages/WaitingPage";
 import { QuickCreateProvider } from "./components/QuickCreateProvider";
 import { House, Menu, X } from "lucide-react";
 
@@ -99,6 +100,12 @@ function Layout({ children }: { children: React.ReactNode }) {
             className={`text-sm ${location.pathname.startsWith("/workspace/history") ? "text-white" : "text-white/70 hover:text-white"}`}
           >
             History
+          </Link>
+          <Link 
+            to="/waiting" 
+            className={`text-sm ${location.pathname.startsWith("/waiting") ? "text-white" : "text-white/70 hover:text-white"}`}
+          >
+            Waiting
           </Link>
             {user.globalRole === "org_admin" && (
               <Link
@@ -293,6 +300,16 @@ export default function App() {
         <Route path="history" element={<WorkspaceHistoryPage />} />
         <Route path=":table" element={<HomePage />} />
       </Route>
+      <Route
+        path="/waiting"
+        element={
+          <Layout>
+            <AuthGate>
+              <WaitingPage />
+            </AuthGate>
+          </Layout>
+        }
+      />
       <Route
         path="/notes"
         element={

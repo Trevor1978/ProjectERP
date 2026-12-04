@@ -6,8 +6,8 @@ Scoped bearer tokens let automation (e.g. an assistant acting on an org admin’
 
 | Scope | Allows |
 |--------|--------|
-| `work:read` | `GET` on projects, milestones, tasks, todos, project members, schedules, delete-previews, `GET /api/machines` (id + name only), `GET /api/assets/:id/outstanding-work` |
-| `work:write` | `work:read` plus `POST` / `PATCH` / `DELETE` on those resources, task dependencies, and project membership. Task/todo bodies may include optional `assetId` (machine) when creating or updating work items. |
+| `work:read` | `GET` on projects, milestones, tasks, todos, project members, schedules, project documents, delete-previews, waiting-on queries, `GET /api/machines` (id + name only), `GET /api/assets/:id/outstanding-work` |
+| `work:write` | `work:read` plus `POST` / `PATCH` / `DELETE` on those resources, task dependencies, project membership, and project document links. Task/todo bodies may include optional `assetId` (machine) when creating or updating work items. `POST /api/projects` creates projects under the token's organization. |
 
 Tokens **cannot** access auth, org user management, procurement, time, notes, audit history, or other admin routes.
 
@@ -90,7 +90,20 @@ curl -sS 'https://projecterp-test.pureautomation.com.au/api/machines' \
 
 ## Database migration
 
-Deploy includes migration `0019_service_api_tokens.sql` (`user.account_kind`, `api_access_token`, `api_access_log`) and `0020_task_todo_asset.sql` (optional `task.asset_id` / `todo.asset_id` machine links). Run `pnpm db:migrate` (see `scripts/deploy-production.sh`).
+Deploy includes migration `0019_service_api_tokens.sql` (`user.account_kind`, `api_access_token`, `api_access_log`), `0020_task_todo_asset.sql` (optional `task.asset_id` / `todo.asset_id` machine links), and `0021_milestone_1_fields.sql` (project `owner_bot`, `support_bots`, `kind`; todo `waiting_on`; internal proposals client). Run `pnpm db:migrate` (see `scripts/deploy-production.sh`).
+
+## New Fields (Milestone 1)
+
+**Projects:**
+- `kind` (enum): `'project'` (default) or `'proposal'`. Proposals may omit `clientId` on create (defaults to org's internal client).
+- `ownerBot` (text, nullable): Free-text owner bot name (e.g. 'Technical Document Writer').
+- `supportBots` (text, nullable): Comma-separated support bot names.
+
+**Todos:**
+- `waitingOn` (text, nullable): Who/what this to-do is waiting on (e.g. 'Trevor'). Query open to-dos with `GET /api/waiting-on?who=<name>` (case-insensitive).
+
+**Project Documents:**
+- Service tokens can now `GET` / `POST` / `PATCH` / `DELETE` project document links at `/api/documents` and `GET /api/projects/:id/documents` under existing `work:read` / `work:write` scopes.
 
 ## Deploy: test vs live
 
