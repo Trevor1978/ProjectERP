@@ -12,6 +12,7 @@ import {
   taskDependency,
   todo,
   asset,
+  documentLink,
 } from "@project-erp/db";
 import {
   executeDeleteClient,
@@ -272,6 +273,210 @@ app.get("/waiting-on", async (c) => {
     .orderBy(asc(project.name), asc(task.title), asc(todo.dueAt));
   
   return c.json({ todos: rows });
+});
+
+app.get("/dashboard", async (c) => {
+  const a = c.get("auth") as AuthUser;
+  const pids = await visibleProjectIds(a);
+  
+  if (pids.length === 0) {
+    return c.json({
+      waitingOnTrevor: [],
+      projects: { project: {}, proposal: {} },
+      upcoming: [],
+      ownerBotCounts: {},
+    });
+  }
+
+  // (a) Waiting on Trevor - open todos where waiting_on = 'Trevor' (case-insensitive)
+  const waitingOnTrevorRows = await db
+    .select({
+      todoId: todo.id,
+      todoTitle: todo.title,
+      todoDueAt: todo.dueAt,
+      todoPriority: todo.priority,
+      todoStatus: todo.status,
+      taskTitle: task.title,
+      projectId: project.id,
+      projectName: project.name,
+    })
+    .from(todo)
+    .innerJoin(task, eq(todo.taskId, task.id))
+    .innerJoin(project, eq(task.projectId, project.id))
+    .where(
+      and(
+        inArray(project.id, pids),
+        sql`lower(${todo.waitingOn}) = lower('trevor')`,
+        sql`${todo.status} NOT IN ('done', 'cancelled')`,
+      ),
+    )
+    .orderBy(asc(project.name), asc(todo.dueAt));
+
+  // Group waiting on Trevor by project
+  const waitingByProject = waitingOnTrevorRows.reduce((acc, row) => {
+    if (!acc[row.projectId]) {
+      acc[row.projectId] = {
+        projectId: row.projectId,
+        projectName: row.projectName,
+        todos: [],
+      };
+    }
+    acc[row.projectId]!.todos.push({
+      todoId: row.todoId,
+      todoTitle: row.todoTitle,
+      todoDueAt: row.todoDueAt,
+      todoPriority: row.todoPriority,
+      todoStatus: row.todoStatus,
+      taskTitle: row.taskTitle,
+    });
+    return acc;
+  }, {} as Record<string, { projectId: string; projectName: string; todos: any[] }>);
+
+  // (b) Projects grouped by kind and status
+  const projects = await db
+    .select()
+    .from(project)
+    .where(inArray(project.id, pids))
+    .orderBy(asc(project.name));
+
+  // Get open todo counts per project
+  const todoCountsRaw = await db
+    .select({
+      projectId: task.projectId,
+      count: sql<number>`count(${todo.id})::int`,
+    })
+    .from(todo)
+    .innerJoin(task, eq(todo.taskId, task.id))
+    .where(
+      and(
+        inArray(task.projectId, pids),
+        sql`${todo.status} NOT IN ('done', 'cancelled')`,
+      ),
+    )
+    .groupBy(task.projectId);
+
+  const todoCounts = new Map(todoCountsRaw.map((r) => [r.projectId, r.count]));
+
+  // Get nearest due dates per project (from open todos)
+  const nearestDueDatesRaw = await db
+    .select({
+      projectId: task.projectId,
+      nearestDue: sql<string>`min(${todo.dueAt})`,
+    })
+    .from(todo)
+    .innerJoin(task, eq(todo.taskId, task.id))
+    .where(
+      and(
+        inArray(task.projectId, pids),
+        sql`${todo.status} NOT IN ('done', 'cancelled')`,
+        sql`${todo.dueAt} IS NOT NULL`,
+      ),
+    )
+    .groupBy(task.projectId);
+
+  const nearestDueDates = new Map(nearestDueDatesRaw.map((r) => [r.projectId, r.nearestDue]));
+
+  // Get document links for all projects
+  const docLinks = await db
+    .select()
+    .from(documentLink)
+    .where(inArray(documentLink.projectId, pids))
+    .orderBy(asc(documentLink.createdAt));
+
+  const docsByProject = docLinks.reduce((acc, doc) => {
+    if (!acc[doc.projectId]) acc[doc.projectId] = [];
+    acc[doc.projectId]!.push({
+      label: doc.label,
+      url: doc.url,
+      kind: doc.kind,
+    });
+    return acc;
+  }, {} as Record<string, { label: string; url: string; kind: string }[]>);
+
+  // Group projects by kind and status
+  const projectsByKindAndStatus = projects.reduce((acc, p) => {
+    if (!acc[p.kind]) acc[p.kind] = {};
+    if (!acc[p.kind]![p.status]) acc[p.kind]![p.status] = [];
+    acc[p.kind]![p.status]!.push({
+      id: p.id,
+      name: p.name,
+      ownerBot: p.ownerBot,
+      supportBots: p.supportBots,
+      openTodoCount: todoCounts.get(p.id) ?? 0,
+      nearestDueAt: nearestDueDates.get(p.id) ?? null,
+      documentLinks: docsByProject[p.id] ?? [],
+    });
+    return acc;
+  }, {} as Record<string, Record<string, any[]>>);
+
+  // (c) Upcoming - todos and tasks due in next 14 days + overdue
+  const now = new Date();
+  const fourteenDaysFromNow = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
+
+  const upcomingTodos = await db
+    .select({
+      type: sql<string>`'todo'`,
+      id: todo.id,
+      title: todo.title,
+      dueAt: todo.dueAt,
+      projectId: project.id,
+      projectName: project.name,
+      taskTitle: task.title,
+      priority: todo.priority,
+    })
+    .from(todo)
+    .innerJoin(task, eq(todo.taskId, task.id))
+    .innerJoin(project, eq(task.projectId, project.id))
+    .where(
+      and(
+        inArray(project.id, pids),
+        sql`${todo.status} NOT IN ('done', 'cancelled')`,
+        sql`${todo.dueAt} IS NOT NULL`,
+        sql`${todo.dueAt} <= ${fourteenDaysFromNow.toISOString()}`,
+      ),
+    );
+
+  const upcomingTasks = await db
+    .select({
+      type: sql<string>`'task'`,
+      id: task.id,
+      title: task.title,
+      dueAt: task.endAt,
+      projectId: project.id,
+      projectName: project.name,
+      taskTitle: sql<string>`null`,
+      priority: sql<string>`null`,
+    })
+    .from(task)
+    .innerJoin(project, eq(task.projectId, project.id))
+    .where(
+      and(
+        inArray(project.id, pids),
+        sql`${task.percentComplete} < 100`,
+        sql`${task.endAt} IS NOT NULL`,
+        sql`${task.endAt} <= ${fourteenDaysFromNow.toISOString()}`,
+      ),
+    );
+
+  const upcoming = [...upcomingTodos, ...upcomingTasks].sort((a, b) => {
+    const aDate = a.dueAt ? new Date(a.dueAt).getTime() : Infinity;
+    const bDate = b.dueAt ? new Date(b.dueAt).getTime() : Infinity;
+    return aDate - bDate;
+  });
+
+  // (d) Counts by owner bot
+  const ownerBotCounts = projects.reduce((acc, p) => {
+    const bot = p.ownerBot || '(none)';
+    acc[bot] = (acc[bot] || 0) + 1;
+    return acc;
+  }, {} as Record<string, number>);
+
+  return c.json({
+    waitingOnTrevor: Object.values(waitingByProject),
+    projects: projectsByKindAndStatus,
+    upcoming,
+    ownerBotCounts,
+  });
 });
 
 app.post("/clients", async (c) => {

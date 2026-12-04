@@ -6,7 +6,7 @@ Scoped bearer tokens let automation (e.g. an assistant acting on an org admin’
 
 | Scope | Allows |
 |--------|--------|
-| `work:read` | `GET` on projects, milestones, tasks, todos, project members, schedules, project documents, delete-previews, waiting-on queries, `GET /api/machines` (id + name only), `GET /api/assets/:id/outstanding-work` |
+| `work:read` | `GET` on dashboard, projects, milestones, tasks, todos, project members, schedules, project documents, delete-previews, waiting-on queries, `GET /api/machines` (id + name only), `GET /api/assets/:id/outstanding-work` |
 | `work:write` | `work:read` plus `POST` / `PATCH` / `DELETE` on those resources, task dependencies, project membership, and project document links. Task/todo bodies may include optional `assetId` (machine) when creating or updating work items. `POST /api/projects` creates projects under the token's organization. |
 
 Tokens **cannot** access auth, org user management, procurement, time, notes, audit history, or other admin routes.
@@ -56,6 +56,11 @@ pnpm --filter @project-erp/api exec tsx src/scripts/createServiceToken.ts \
 ## Example API call
 
 ```bash
+# Get dashboard summary
+curl -sS 'https://projecterp-test.pureautomation.com.au/api/dashboard' \
+  -H 'Authorization: Bearer pe_at_REPLACE_WITH_YOUR_TOKEN'
+
+# List projects
 curl -sS 'https://projecterp-test.pureautomation.com.au/api/projects' \
   -H 'Authorization: Bearer pe_at_REPLACE_WITH_YOUR_TOKEN'
 ```
