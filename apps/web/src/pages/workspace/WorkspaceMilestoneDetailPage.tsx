@@ -159,7 +159,12 @@ export function WorkspaceMilestoneDetailPage() {
         <ul className="mb-3 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
           {tasks.map((t) => (
             <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 hover:bg-slate-50">
-              <span className="text-slate-900">{t.title}</span>
+              <span className="text-slate-900">
+                {t.title}{" "}
+                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
+                  {formatWorkItemStatus(t.status)}
+                </span>
+              </span>
               <Link to={`/workspace/tasks/${t.id}`} className="text-sm font-medium text-blue-700 underline">
                 Open
               </Link>
