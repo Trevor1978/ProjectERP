@@ -51,6 +51,7 @@ import { enforceServiceWorkScopes } from "../lib/serviceTokenMiddleware.js";
 import { requireProject } from "../lib/projectAccess.js";
 import { writeAudit } from "../lib/audit.js";
 import { syncTaskPercentFromTodos } from "../lib/deriveTaskPercent.js";
+import { resolveTaskWriteState } from "../lib/taskStatus.js";
 import { resolveTaskEndAt } from "../lib/workDays.js";
 import { listOutstandingWorkForAsset } from "../lib/assetOutstandingWork.js";
 import { requireOrgAsset } from "../lib/workAsset.js";
@@ -425,6 +426,7 @@ app.get("/dashboard", async (c) => {
       projectName: project.name,
       taskTitle: task.title,
       priority: todo.priority,
+      version: todo.version,
     })
     .from(todo)
     .innerJoin(task, eq(todo.taskId, task.id))
@@ -448,6 +450,7 @@ app.get("/dashboard", async (c) => {
       projectName: project.name,
       taskTitle: sql<string>`null`,
       priority: sql<string>`null`,
+      version: task.version,
     })
     .from(task)
     .innerJoin(project, eq(task.projectId, project.id))
@@ -455,6 +458,7 @@ app.get("/dashboard", async (c) => {
       and(
         inArray(project.id, pids),
         sql`${task.percentComplete} < 100`,
+        sql`${task.status} NOT IN ('done', 'cancelled')`,
         sql`${task.endAt} IS NOT NULL`,
         sql`${task.endAt} <= ${fourteenDaysFromNow.toISOString()}`,
       ),
@@ -1019,6 +1023,18 @@ app.post("/tasks", async (c) => {
   const startAt = p.data.startAt ?? null;
   const estDays = p.data.estDays ?? null;
   const endAt = resolveTaskEndAt(startAt, estDays);
+  const writeState = resolveTaskWriteState(
+    {
+      status: p.data.status,
+      percentComplete: p.data.percentComplete,
+      useDerivedPercent: p.data.useDerivedPercent,
+    },
+    {
+      status: "backlog",
+      percentComplete: p.data.percentComplete,
+      useDerivedPercent: p.data.useDerivedPercent,
+    },
+  );
 
   const [t] = await db
     .insert(task)
@@ -1030,8 +1046,9 @@ app.post("/tasks", async (c) => {
       startAt,
       endAt,
       estDays,
-      percentComplete: p.data.percentComplete,
-      useDerivedPercent: p.data.useDerivedPercent,
+      percentComplete: writeState.percentComplete,
+      useDerivedPercent: writeState.useDerivedPercent,
+      status: writeState.status,
       orderIndex: p.data.orderIndex,
       assigneeId: p.data.assigneeId ?? null,
       assetId: p.data.assetId ?? null,
@@ -1090,35 +1107,47 @@ app.patch("/tasks/:id", async (c) => {
   const estDays =
     p.data.estDays === undefined ? cur[0]!.estDays : p.data.estDays;
   const endAt = resolveTaskEndAt(startAt, estDays);
+  const before = cur[0]!;
+  const writeState = resolveTaskWriteState(
+    {
+      status: p.data.status,
+      percentComplete: p.data.percentComplete,
+      useDerivedPercent: p.data.useDerivedPercent,
+    },
+    {
+      status: before.status,
+      percentComplete: before.percentComplete,
+      useDerivedPercent: before.useDerivedPercent,
+    },
+  );
 
   const [t] = await db
     .update(task)
     .set({
       milestoneId: mId,
-      title: p.data.title ?? cur[0]!.title,
+      title: p.data.title ?? before.title,
       description:
         p.data.description === undefined
-          ? cur[0]!.description
+          ? before.description
           : p.data.description,
       startAt,
       endAt,
       estDays,
       actualHours:
         p.data.actualHours === undefined
-          ? cur[0]!.actualHours
+          ? before.actualHours
           : p.data.actualHours,
-      percentComplete:
-        p.data.percentComplete ?? cur[0]!.percentComplete,
-      useDerivedPercent:
-        p.data.useDerivedPercent ?? cur[0]!.useDerivedPercent,
-      orderIndex: p.data.orderIndex ?? cur[0]!.orderIndex,
+      percentComplete: writeState.percentComplete,
+      useDerivedPercent: writeState.useDerivedPercent,
+      status: writeState.status,
+      orderIndex: p.data.orderIndex ?? before.orderIndex,
       assigneeId:
         p.data.assigneeId === undefined
-          ? cur[0]!.assigneeId
+          ? before.assigneeId
           : p.data.assigneeId,
       assetId:
-        p.data.assetId === undefined ? cur[0]!.assetId : p.data.assetId,
-      version: (cur[0]!.version ?? 0) + 1,
+        p.data.assetId === undefined ? before.assetId : p.data.assetId,
+      version: (before.version ?? 0) + 1,
       updatedAt: new Date(),
     })
     .where(eq(task.id, id))
@@ -1126,8 +1155,7 @@ app.patch("/tasks/:id", async (c) => {
   if (t?.useDerivedPercent) {
     await syncTaskPercentFromTodos(id);
   }
-  
-  const before = cur[0]!;
+
   const diff: Record<string, unknown> = {};
   if (p.data.milestoneId !== undefined && p.data.milestoneId !== before.milestoneId) {
     diff.milestoneId = { before: before.milestoneId, after: p.data.milestoneId };
@@ -1147,11 +1175,20 @@ app.patch("/tasks/:id", async (c) => {
   if (p.data.actualHours !== undefined && p.data.actualHours !== before.actualHours) {
     diff.actualHours = { before: before.actualHours, after: p.data.actualHours };
   }
-  if (p.data.percentComplete !== undefined && p.data.percentComplete !== before.percentComplete) {
-    diff.percentComplete = { before: before.percentComplete, after: p.data.percentComplete };
+  if (writeState.percentComplete !== before.percentComplete) {
+    diff.percentComplete = {
+      before: before.percentComplete,
+      after: writeState.percentComplete,
+    };
   }
-  if (p.data.useDerivedPercent !== undefined && p.data.useDerivedPercent !== before.useDerivedPercent) {
-    diff.useDerivedPercent = { before: before.useDerivedPercent, after: p.data.useDerivedPercent };
+  if (writeState.useDerivedPercent !== before.useDerivedPercent) {
+    diff.useDerivedPercent = {
+      before: before.useDerivedPercent,
+      after: writeState.useDerivedPercent,
+    };
+  }
+  if (writeState.status !== before.status) {
+    diff.status = { before: before.status, after: writeState.status };
   }
   if (p.data.orderIndex !== undefined && p.data.orderIndex !== before.orderIndex) {
     diff.orderIndex = { before: before.orderIndex, after: p.data.orderIndex };

@@ -5,6 +5,7 @@ import { api } from "../../lib/api";
 import { WorkspaceDetailChrome } from "./WorkspaceDetailChrome";
 import { AuditHistory } from "../../components/AuditHistory";
 import { isoToLocal, localToIso } from "../../workspace/workspaceDates";
+import { formatWorkItemStatus } from "../../lib/workItemStatus";
 
 type Project = { id: string; name: string; version: number };
 type Milestone = {
@@ -21,6 +22,7 @@ type Task = {
   projectId: string;
   milestoneId: string;
   title: string;
+  status: string;
   orderIndex: number;
   version: number;
 };

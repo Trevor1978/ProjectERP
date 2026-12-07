@@ -30,6 +30,13 @@ export type Task = {
   actualHours: number | null;
   percentComplete: number;
   useDerivedPercent: boolean;
+  status:
+    | "backlog"
+    | "in_progress"
+    | "blocked"
+    | "testing"
+    | "done"
+    | "cancelled";
   version: number;
 };
 

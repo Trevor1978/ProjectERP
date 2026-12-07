@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ExternalLink, FileText, Calendar, AlertCircle } from "lucide-react";
 import { api } from "../lib/api";
@@ -37,6 +38,7 @@ type UpcomingItem = {
   projectName: string;
   taskTitle: string | null;
   priority: string | null;
+  version: number;
 };
 
 type DashboardData = {
@@ -50,10 +52,44 @@ type DashboardData = {
 };
 
 export function DashboardPage() {
+  const qc = useQueryClient();
+  const [markingKey, setMarkingKey] = useState<string | null>(null);
   const { data, isLoading, error } = useQuery({
     queryKey: ["dashboard"],
     queryFn: () => api<DashboardData>("/api/dashboard"),
   });
+
+  async function markItemDone(item: UpcomingItem) {
+    const rowKey = `${item.type}-${item.id}`;
+    setMarkingKey(rowKey);
+    await qc.cancelQueries({ queryKey: ["dashboard"] });
+    qc.setQueryData<DashboardData>(["dashboard"], (old) => {
+      if (!old) return old;
+      return {
+        ...old,
+        upcoming: old.upcoming.filter(
+          (u) => !(u.type === item.type && u.id === item.id),
+        ),
+      };
+    });
+    try {
+      const path =
+        item.type === "task"
+          ? `/api/tasks/${item.id}`
+          : `/api/todos/${item.id}`;
+      await api(path, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "done", version: item.version }),
+      });
+      await qc.invalidateQueries({ queryKey: ["dashboard"] });
+      await qc.invalidateQueries({ queryKey: ["tasks-all"] });
+      await qc.invalidateQueries({ queryKey: ["todos-all"] });
+    } catch {
+      await qc.invalidateQueries({ queryKey: ["dashboard"] });
+    } finally {
+      setMarkingKey(null);
+    }
+  }
 
   if (isLoading) {
     return (
@@ -196,6 +232,16 @@ export function DashboardPage() {
                           </Link>
                           <p className="text-xs text-slate-600">{item.projectName}</p>
                         </div>
+                        <button
+                          type="button"
+                          className="shrink-0 rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+                          disabled={markingKey === `${item.type}-${item.id}`}
+                          onClick={() => {
+                            void markItemDone(item);
+                          }}
+                        >
+                          {markingKey === `${item.type}-${item.id}` ? "…" : "Mark done"}
+                        </button>
                       </div>
                     </div>
                   );

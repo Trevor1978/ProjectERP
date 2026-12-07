@@ -45,6 +45,7 @@ type OutstandingTask = {
   assigneeId: string | null;
   assigneeName: string | null;
   percentComplete: number;
+  status: string;
   endAt: string | null;
   linkSource: "task";
 };

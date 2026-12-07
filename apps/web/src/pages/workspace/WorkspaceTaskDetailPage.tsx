@@ -7,6 +7,11 @@ import { AuditHistory } from "../../components/AuditHistory";
 import { QuickCreateSelect } from "../../components/QuickCreateSelect";
 import { isoToLocal, localToIso } from "../../workspace/workspaceDates";
 import { formatTaskEndIso } from "../../lib/workDays";
+import {
+  formatWorkItemStatus,
+  workItemStatusValues,
+  type WorkItemStatus,
+} from "../../lib/workItemStatus";
 
 type Milestone = { id: string; projectId: string; name: string; version: number };
 type Task = {
@@ -21,6 +26,7 @@ type Task = {
   actualHours: number | null;
   percentComplete: number;
   useDerivedPercent: boolean;
+  status: WorkItemStatus;
   orderIndex: number;
   assigneeId: string | null;
   assetId: string | null;
@@ -95,7 +101,11 @@ export function WorkspaceTaskDetailPage() {
   }, [startAt, estDays]);
   const [orderIndex, setOrderIndex] = useState("0");
   const [assetId, setAssetId] = useState("");
+  const [status, setStatus] = useState<WorkItemStatus>("backlog");
+  const [percentComplete, setPercentComplete] = useState("0");
+  const [useDerivedPercent, setUseDerivedPercent] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [markingDone, setMarkingDone] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [newTodoTitle, setNewTodoTitle] = useState("");
   const [todoBusy, setTodoBusy] = useState(false);
@@ -115,6 +125,9 @@ export function WorkspaceTaskDetailPage() {
     setEstDays(task.estDays == null ? "" : String(task.estDays));
     setOrderIndex(String(task.orderIndex));
     setAssetId(task.assetId ?? "");
+    setStatus(task.status);
+    setPercentComplete(String(task.percentComplete));
+    setUseDerivedPercent(task.useDerivedPercent);
   }, [task]);
 
   const assets = assetsData?.assets ?? [];
@@ -196,6 +209,41 @@ export function WorkspaceTaskDetailPage() {
           <label className="block text-sm font-medium">Order</label>
           <input type="number" className="mt-1 w-full max-w-xs rounded border px-2 py-1.5" value={orderIndex} onChange={(e) => setOrderIndex(e.target.value)} />
         </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label className="block text-sm font-medium">Status</label>
+            <select
+              className="mt-1 w-full rounded border px-2 py-1.5"
+              value={status}
+              onChange={(e) => setStatus(e.target.value as WorkItemStatus)}
+            >
+              {workItemStatusValues.map((s) => (
+                <option key={s} value={s}>
+                  {formatWorkItemStatus(s)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium">% complete</label>
+            <input
+              type="number"
+              min={0}
+              max={100}
+              className="mt-1 w-full rounded border px-2 py-1.5"
+              value={percentComplete}
+              onChange={(e) => setPercentComplete(e.target.value)}
+            />
+          </div>
+        </div>
+        <label className="flex items-center gap-2 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            checked={useDerivedPercent}
+            onChange={(e) => setUseDerivedPercent(e.target.checked)}
+          />
+          Use derived % from todos
+        </label>
         <div>
           <label className="block text-sm font-medium">Machine</label>
           <select
@@ -230,6 +278,9 @@ export function WorkspaceTaskDetailPage() {
                 estDays: estDays.trim() ? Number(estDays) : null,
                 orderIndex: Number(orderIndex) || 0,
                 assetId: assetId || null,
+                status,
+                percentComplete: Number(percentComplete) || 0,
+                useDerivedPercent,
                 version: task.version,
               }),
             })
@@ -239,6 +290,43 @@ export function WorkspaceTaskDetailPage() {
           }}
         >
           Save task
+        </button>
+        <button
+          type="button"
+          disabled={markingDone || task.status === "done"}
+          className="w-fit rounded border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 disabled:opacity-50"
+          onClick={() => {
+            setErr(null);
+            setMarkingDone(true);
+            qc.setQueryData<{ tasks: Task[] }>(["tasks-all"], (old) => {
+              if (!old) return old;
+              return {
+                tasks: old.tasks.map((t) =>
+                  t.id === task.id
+                    ? {
+                        ...t,
+                        status: "done" as const,
+                        percentComplete: 100,
+                        useDerivedPercent: false,
+                        version: t.version + 1,
+                      }
+                    : t,
+                ),
+              };
+            });
+            void api("/api/tasks/" + task.id, {
+              method: "PATCH",
+              body: JSON.stringify({ status: "done", version: task.version }),
+            })
+              .then(refresh)
+              .catch((e: Error) => {
+                setErr(e.message);
+                void qc.invalidateQueries({ queryKey: ["tasks-all"] });
+              })
+              .finally(() => setMarkingDone(false));
+          }}
+        >
+          {markingDone ? "Marking…" : "Mark done"}
         </button>
       </div>
 

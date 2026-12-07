@@ -17,6 +17,7 @@ export type MachineOutstandingTask = {
   projectName: string;
   assigneeName: string | null;
   percentComplete: number;
+  status: string;
   endAt: string | null;
 };
 
@@ -78,6 +79,9 @@ export function MachineOutstandingWorkList({
             </StackedMetaItem>
             <StackedMetaItem label="Assignee" title={t.assigneeName ?? undefined}>
               {t.assigneeName ?? "—"}
+            </StackedMetaItem>
+            <StackedMetaItem label="Status">
+              {t.status.replaceAll("_", " ")}
             </StackedMetaItem>
             <StackedMetaItem label="Progress">
               {Math.round(t.percentComplete)}% complete
