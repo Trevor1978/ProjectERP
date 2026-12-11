@@ -101,6 +101,17 @@ export const milestonePatch = z
   })
   .strict();
 
+export const workItemStatusValues = [
+  "backlog",
+  "in_progress",
+  "blocked",
+  "testing",
+  "done",
+  "cancelled",
+] as const;
+export const workItemStatus = z.enum(workItemStatusValues);
+export type WorkItemStatus = z.infer<typeof workItemStatus>;
+
 export const taskCreate = z.object({
   projectId: id,
   milestoneId: id,
@@ -111,6 +122,7 @@ export const taskCreate = z.object({
   estDays: z.coerce.number().nonnegative().optional().nullable(),
   percentComplete: z.number().min(0).max(100).default(0),
   useDerivedPercent: z.boolean().default(true),
+  status: workItemStatus.default("backlog"),
   orderIndex: z.number().int().min(0).default(0),
   assigneeId: id.nullable().optional(),
   assetId: id.nullable().optional(),
@@ -127,6 +139,7 @@ export const taskPatch = z
     actualHours: z.coerce.number().nonnegative().optional().nullable(),
     percentComplete: z.number().min(0).max(100).optional(),
     useDerivedPercent: z.boolean().optional(),
+    status: workItemStatus.optional(),
     orderIndex: z.number().int().min(0).optional(),
     assigneeId: id.nullable().optional(),
     assetId: id.nullable().optional(),
@@ -138,9 +151,7 @@ export const todoCreate = z.object({
   taskId: id,
   title: z.string().min(1).max(500),
   description: z.string().max(10000).optional().nullable(),
-  status: z
-    .enum(["backlog", "in_progress", "blocked", "testing", "done", "cancelled"])
-    .default("backlog"),
+  status: workItemStatus.default("backlog"),
   dueAt: z.coerce.date().optional().nullable(),
   priority: z.enum(["low", "normal", "high", "urgent"]).default("normal"),
   waitingOn: z.string().max(255).optional().nullable(),
@@ -153,9 +164,7 @@ export const todoPatch = z
   .object({
     title: z.string().min(1).max(500).optional(),
     description: z.string().max(10000).optional().nullable(),
-    status: z
-      .enum(["backlog", "in_progress", "blocked", "testing", "done", "cancelled"])
-      .optional(),
+    status: workItemStatus.optional(),
     dueAt: z.coerce.date().optional().nullable(),
     priority: z
       .enum(["low", "normal", "high", "urgent"])

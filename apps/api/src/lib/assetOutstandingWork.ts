@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, lt, ne, notInArray, or, sql } from "drizzle-orm";
 import {
   db,
   project,
@@ -16,6 +16,7 @@ export type OutstandingTaskRow = {
   assigneeId: string | null;
   assigneeName: string | null;
   percentComplete: number;
+  status: string;
   endAt: Date | null;
   assetId: string;
   linkSource: "task";
@@ -54,6 +55,7 @@ export async function listOutstandingWorkForAsset(
       assigneeId: task.assigneeId,
       assigneeName: userTable.name,
       percentComplete: task.percentComplete,
+      status: task.status,
       endAt: task.endAt,
       assetId: task.assetId,
     })
@@ -66,6 +68,7 @@ export async function listOutstandingWorkForAsset(
         inArray(task.projectId, visibleProjectIds),
         eq(task.assetId, assetId),
         lt(task.percentComplete, 100),
+        notInArray(task.status, ["done", "cancelled"]),
       ),
     )
     .orderBy(asc(task.endAt), asc(task.title));
@@ -138,6 +141,7 @@ export async function listOutstandingWorkForAsset(
       assigneeId: r.assigneeId,
       assigneeName: r.assigneeName,
       percentComplete: r.percentComplete,
+      status: r.status,
       endAt: r.endAt,
       assetId: r.assetId!,
       linkSource: "task" as const,

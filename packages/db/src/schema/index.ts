@@ -256,6 +256,11 @@ export const task = pgTable(
     useDerivedPercent: boolean("use_derived_percent")
       .notNull()
       .default(true),
+    status: text("status", {
+      enum: ["backlog", "in_progress", "blocked", "testing", "done", "cancelled"],
+    })
+      .notNull()
+      .default("backlog"),
     orderIndex: integer("order_index").notNull().default(0),
     assigneeId: text("assignee_id").references(() => user.id, {
       onDelete: "set null",

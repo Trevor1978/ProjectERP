@@ -4,6 +4,7 @@ import { useNavigate, useParams, useSearchParams, Link } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Pencil, X } from "lucide-react";
 import { api } from "../lib/api";
+import { formatWorkItemStatus, workItemStatusValues, type WorkItemStatus } from "../lib/workItemStatus";
 import { useMe } from "../hooks/useMe";
 import type { Schedule, User } from "../types";
 import { TodoKanban } from "./TodoKanban";
@@ -85,6 +86,7 @@ type Task = {
   actualHours: number | null;
   percentComplete: number;
   useDerivedPercent: boolean;
+  status: WorkItemStatus;
   orderIndex: number;
   assigneeId: string | null;
   version: number;
@@ -359,9 +361,14 @@ function attachTableRowMeta(
       case "projects":
         isCompleted = entities.projects.find((p) => p.id === r.key)?.status === "closed";
         break;
-      case "tasks":
-        isCompleted = (entities.tasks.find((t) => t.id === r.key)?.percentComplete ?? 0) >= 100;
+      case "tasks": {
+        const tk = entities.tasks.find((t) => t.id === r.key);
+        isCompleted =
+          tk?.status === "done" ||
+          tk?.status === "cancelled" ||
+          (tk?.percentComplete ?? 0) >= 100;
         break;
+      }
       case "todos":
         isCompleted = (() => {
           const st = entities.todos.find((t) => t.id === r.key)?.status;
@@ -971,7 +978,7 @@ export function CrudWorkspace({
       }),
     },
     tasks: {
-      dataHeaders: ["Customer", "Project", "Milestone", "Title", "Start", "Est days", "End", "%"],
+      dataHeaders: ["Customer", "Project", "Milestone", "Title", "Start", "Est days", "End", "Status", "%"],
       rows: tasks.map((t) => {
         const client = clientForProject(t.projectId);
         return {
@@ -1029,6 +1036,13 @@ export function CrudWorkspace({
               return endIso ? isoToLocal(endIso) : "—";
             })()}
           </span>,
+          <span
+            key="st"
+            className="inline-block rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-700"
+            title={formatWorkItemStatus(t.status)}
+          >
+            {formatWorkItemStatus(t.status)}
+          </span>,
           <InlineNumber
             key="pc"
             value={t.percentComplete}
@@ -1051,6 +1065,7 @@ export function CrudWorkspace({
           t.startAt ?? "",
           t.estDays ?? 0,
           formatTaskEndIso(t.startAt, t.estDays) ?? "",
+          formatWorkItemStatus(t.status),
           t.percentComplete,
         ],
         filterValues: [
@@ -1061,6 +1076,7 @@ export function CrudWorkspace({
           filterCell(t.startAt),
           filterCell(t.estDays),
           filterCell(formatTaskEndIso(t.startAt, t.estDays)),
+          filterCell(formatWorkItemStatus(t.status), t.status),
           filterCell(t.percentComplete),
         ],
       };
@@ -3620,6 +3636,7 @@ function TaskEditModal({
   const [actualHours, setActualHours] = useState(task.actualHours == null ? "" : String(task.actualHours));
   const [percentComplete, setPercentComplete] = useState(String(task.percentComplete));
   const [useDerived, setUseDerived] = useState(task.useDerivedPercent);
+  const [status, setStatus] = useState<WorkItemStatus>(task.status);
   const [orderIndex, setOrderIndex] = useState(String(task.orderIndex));
   const [assigneeId, setAssigneeId] = useState(task.assigneeId ?? "");
   const [saving, setSaving] = useState(false);
@@ -3633,6 +3650,7 @@ function TaskEditModal({
     setActualHours(task.actualHours == null ? "" : String(task.actualHours));
     setPercentComplete(String(task.percentComplete));
     setUseDerived(task.useDerivedPercent);
+    setStatus(task.status);
     setOrderIndex(String(task.orderIndex));
     setAssigneeId(task.assigneeId ?? "");
   }, [task]);
@@ -3660,6 +3678,7 @@ function TaskEditModal({
                   actualHours: actualHours.trim() ? Number(actualHours) : null,
                   percentComplete: Number(percentComplete) || 0,
                   useDerivedPercent: useDerived,
+                  status,
                   orderIndex: Number(orderIndex) || 0,
                   assigneeId: assigneeId || null,
                   version: task.version,
@@ -3705,8 +3724,31 @@ function TaskEditModal({
       <input type="number" min={0} step={1} className="mb-2 w-full rounded border px-2 py-1" value={estDays} onChange={(e) => setEstDays(e.target.value)} />
       <label className="block text-sm font-medium">Actual hours</label>
       <input type="number" className="mb-2 w-full rounded border px-2 py-1" value={actualHours} onChange={(e) => setActualHours(e.target.value)} />
-      <label className="block text-sm font-medium">% complete</label>
-      <input type="number" className="mb-2 w-full rounded border px-2 py-1" value={percentComplete} onChange={(e) => setPercentComplete(e.target.value)} />
+      <div className="mb-2 grid gap-3 sm:grid-cols-2">
+        <div>
+          <label className="block text-sm font-medium">Status</label>
+          <select
+            className="mt-1 w-full rounded border px-2 py-1"
+            value={status}
+            onChange={(e) => setStatus(e.target.value as WorkItemStatus)}
+          >
+            {workItemStatusValues.map((s) => (
+              <option key={s} value={s}>
+                {formatWorkItemStatus(s)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="block text-sm font-medium">% complete</label>
+          <input
+            type="number"
+            className="mt-1 w-full rounded border px-2 py-1"
+            value={percentComplete}
+            onChange={(e) => setPercentComplete(e.target.value)}
+          />
+        </div>
+      </div>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={useDerived} onChange={(e) => setUseDerived(e.target.checked)} />
         Use derived %
@@ -3727,10 +3769,7 @@ function TaskEditModal({
 }
 
 function formatTodoStatus(status: string): string {
-  return status
-    .split("_")
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
+  return formatWorkItemStatus(status);
 }
 
 function formatTodoPriority(priority: string): string {
