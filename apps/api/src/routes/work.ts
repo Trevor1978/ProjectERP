@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import {
   db,
   user as userTable,
@@ -99,6 +99,28 @@ app.get("/projects", async (c) => {
       ),
     );
   return c.json({ projects: prows });
+});
+
+/** Org user directory for automation tokens — id, name, email only (no credentials or roles). */
+export const WORK_TOKEN_USER_FIELDS = ["id", "name", "email"] as const;
+
+app.get("/work/users", async (c) => {
+  const a = c.get("auth") as AuthUser;
+  const rows = await db
+    .select({
+      id: userTable.id,
+      name: userTable.name,
+      email: userTable.email,
+    })
+    .from(userTable)
+    .where(
+      and(
+        eq(userTable.organizationId, a.organizationId),
+        ne(userTable.accountKind, "service"),
+      ),
+    )
+    .orderBy(asc(userTable.name));
+  return c.json({ users: rows });
 });
 
 app.get("/clients", async (c) => {

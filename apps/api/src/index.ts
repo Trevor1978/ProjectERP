@@ -21,6 +21,7 @@ import {
   denyServiceAccount,
   serviceTokenAccessLogMiddleware,
 } from "./lib/serviceTokenMiddleware.js";
+import { getApiVersion } from "./lib/version.js";
 
 const port = Number(process.env.PORT) || 3001;
 const webOrigin = process.env.WEB_ORIGIN ?? "http://localhost:5173";
@@ -36,6 +37,7 @@ app.use(
     credentials: true,
   }),
 );
+app.get("/api/version", (c) => c.json(getApiVersion()));
 app.use("/*", authMiddleware);
 app.use("/*", serviceTokenAccessLogMiddleware);
 app.get("/api/push/config", (c) =>

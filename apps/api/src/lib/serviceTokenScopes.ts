@@ -59,6 +59,7 @@ export function serviceTokenAllowsWorkRoute(
     /^\/api\/todos\/[^/]+\/delete-preview$/,
     /^\/api\/machines$/,
     /^\/api\/assets\/[^/]+\/outstanding-work$/,
+    /^\/api\/work\/users$/,
   ];
 
   const writePatterns: RegExp[] = [
@@ -139,6 +140,9 @@ export function inferAccessLogEntity(path: string): {
   }
   if (p === "/api/dashboard") {
     return { entityType: "dashboard", entityId: null };
+  }
+  if (p === "/api/work/users") {
+    return { entityType: "user", entityId: null };
   }
   return { entityType: null, entityId: null };
 }
